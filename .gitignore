@@ -1,0 +1,15 @@
+logs/*
+!logs/.gitkeep
+
+*.tmp
+*.bak
+*.log
+*.secret
+*.credentials
+*.pscredential
+.env
+
+ConsoleHost_history.txt
+
+.vscode/*
+!.vscode/extensions.json
