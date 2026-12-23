@@ -1,6 +1,7 @@
 #This modules responsibility is to do initial domain orchestration rediness check based on different criteria.
 function Test-OperatingSystem {
-    $Win32_OperatingSystem = Get-CimInstance Win32_OperatingSystem
+    $Win32_OperatingSystem = Get-CimInstance -ClassName Win32_OperatingSystem
+
     $Details = @{
         Caption = $Win32_OperatingSystem.Caption
         Version = $Win32_OperatingSystem.Version
@@ -58,4 +59,60 @@ function Test-PowerShellVersion {
         $TestResult.Message = "Incompatible PowerShell version detected. Consider upgrade."
     }
     return $TestResult
+}
+
+<#Check the hardware specifications of the machine#>
+<#In order the pass the CPU requirements test a machine have to pass the test for each CPU installed on it#>
+function Test-CpuRequirements{
+    $X64 = 9
+    $BITS = 64
+    $FREQUENCY = 1400
+    $Passed = 0
+    $TestResults = @()
+    $AggregatedResult = [PSCustomObject]@{
+        CheckName = "CPU Requirements"
+        Status = ""
+        Message = "Overall CPU validation outcome"
+        Details = $TestResults
+    }
+    foreach($CPU in Get-CimInstance -ClassName Win32_Processor){
+        $Details = @{
+                Architecture = $CPU.Architecture
+                MaxClockSpeed = $CPU.MaxClockSpeed
+                AddressWidth = $CPU.AddressWidth
+                DataWidth = $CPU.DataWidth
+            }
+        $TestResult = [PSCustomObject]@{
+            CheckName = "CPU requirements check"
+            Status = ""
+            Message = ""
+            Details = $Details
+        }
+        if( $CPU.Architecture -eq $X64 -and $CPU.MaxClockSpeed -ge $FREQUENCY -and $CPU.AddressWidth -eq $BITS -and $CPU.DataWidth -eq $BITS ){
+            $TestResult.Status = "PASS"
+            $TestResult.Message = "Minimum CPU requirements covered"
+            $TestResults += $TestResult
+        }
+        else{
+            $TestResult.Status = "FAIL"
+            $TestResult.Message = "Minimum CPU requirements NOT covered. Follow the official Microsoft documentation for more information"
+            $TestResults += $TestResult
+        }
+    }
+   
+   foreach($Result in $TestResults){
+        If( $Result.Status -eq "PASS" ){
+            $Passed++
+        }else{
+            continue
+        }
+   }
+
+   if( $Passed -eq $TestResults.Count ){
+        $AggregatedResult.Status = "PASS"
+   }
+   else{
+    $AggregatedResult = "FAIL"
+   }
+   return $AggregatedResult
 }
