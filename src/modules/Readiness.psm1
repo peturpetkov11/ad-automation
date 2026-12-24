@@ -46,7 +46,7 @@ function Test-PowerShellVersion {
         Details = $Details
     }
     
-    if ( $PSVersionTable.PSVersion -eq $DefaultVersion -and $PSVersionTable.Edition -eq "Desktop"){
+    if ( $PSVersionTable.PSVersion -ge $DefaultVersion -and $PSVersionTable.Edition -eq "Desktop"){
         $TestResult.Status = "PASS"
         $TestResult.Message = "Fully compatible PowerShell version detected."
     }
@@ -73,9 +73,11 @@ function Test-CpuRequirements{
         CheckName = "CPU Requirements"
         Status = ""
         Message = "Overall CPU validation outcome"
-        Details = $TestResults
+        Details = @()
     }
+    
     foreach($CPU in Get-CimInstance -ClassName Win32_Processor){
+        $Name = $CPU.Name
         $Details = @{
                 Architecture = $CPU.Architecture
                 MaxClockSpeed = $CPU.MaxClockSpeed
@@ -83,7 +85,7 @@ function Test-CpuRequirements{
                 DataWidth = $CPU.DataWidth
             }
         $TestResult = [PSCustomObject]@{
-            CheckName = "CPU requirements check"
+            CheckName = "CPU ($Name) requirements check"
             Status = ""
             Message = ""
             Details = $Details
@@ -100,19 +102,71 @@ function Test-CpuRequirements{
         }
     }
    
-   foreach($Result in $TestResults){
-        If( $Result.Status -eq "PASS" ){
-            $Passed++
-        }else{
-            continue
+    if( $TestResults.Count -eq 0 ){
+        $AggregatedResult.Status = "FAIL"
+        $AggregatedResult.Message = "No CPU detected!"
+    }
+    else{
+        $AggregatedResult.Details = $TestResults
+        foreach($Result in $TestResults){
+            If( $Result.Status -eq "PASS" ){
+                $Passed++
+            }else{
+                continue
+            }
         }
-   }
-
-   if( $Passed -eq $TestResults.Count ){
-        $AggregatedResult.Status = "PASS"
-   }
-   else{
-    $AggregatedResult = "FAIL"
-   }
+        if( $Passed -eq $TestResults.Count ){
+            $AggregatedResult.Status = "PASS"
+            $AggregatedResult.Message = "All detected CPUs PASS the requirements check"
+        }        
+        else{
+            $AggregatedResult.Status = "FAIL"
+            $AggregatedResult.Message = "At least one of the detected CPUs DID NOT PASS the requirements check. Inspect the details for further information"
+        }
+    }
+   
    return $AggregatedResult
+}
+
+
+function Test-MemoryRequirements{
+    try{
+        $ComputerSystem = Get-CimInstance -ClassName Win32_ComputerSystem -ErrorAction Stop
+    }
+    catch{
+        $CaughtError = $_.Exception.Message
+        $ErrorID = $_.FullyQualifiedErrorId
+        $ErrorObject = [PSCustomObject]@{
+            CheckName = "Memory Requirements"
+            Status = "FAIL"
+            Message = $CaughtError
+            Details = "Error ID: $ErrorID"
+        }
+        return $ErrorObject
+    }
+    
+    $RAM = $ComputerSystem.TotalPhysicalMemory
+    $MinimumMemoryBytes = 2147483648
+    $Details = @{
+        TotalMemory = $RAM
+        MinimumMemoryBytes = $MinimumMemoryBytes
+    }
+    $TestResult = [PSCustomObject]@{
+        CheckName = "Memory requirements check"
+        Status = ""
+        Message = ""
+        Details = $Details
+    }
+
+    if( $RAM -ge $MinimumMemoryBytes ){
+        $TestResult.Status = "PASS"
+        $TestResult.Message = "Memory requirements are met"
+    }
+    else{
+        $TestResult.Status = "FAIL"
+        $TestResult.Message = "Memory requirements are NOT met"
+    }
+    
+    return $TestResult
+
 }
